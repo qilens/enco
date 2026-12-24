@@ -31,8 +31,15 @@ interface ListeningSessionDao {
     @Query("UPDATE listening_sessions SET endTime = :endTime, avgVolumePercent = :avgVolume WHERE id = :id")
     suspend fun closeSession(id: Long, endTime: Long, avgVolume: Int)
 
-    @Query("UPDATE listening_sessions SET endTime = :fallbackEnd WHERE endTime IS NULL")
+    @Query(
+        "UPDATE listening_sessions " +
+            "SET endTime = CASE WHEN :fallbackEnd > startTime THEN :fallbackEnd ELSE startTime END " +
+            "WHERE endTime IS NULL"
+    )
     suspend fun closeStaleSessions(fallbackEnd: Long)
+
+    @Query("DELETE FROM listening_sessions WHERE endTime IS NOT NULL AND (endTime - startTime) < 5000")
+    suspend fun pruneTinySessions()
 
     @Query("SELECT COUNT(*) FROM listening_sessions")
     suspend fun count(): Int

@@ -452,10 +452,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // 5 volume bands: 0-20, 21-40, 41-60, 61-80, 81-100
         val volBandMs = LongArray(5)
 
-        filtered.forEach { s ->
-            val clippedStart = s.startTime.coerceAtLeast(cutoff)
-            val end = (s.endTime ?: now).coerceAtLeast(clippedStart)
-            val dur = (end - clippedStart).coerceAtLeast(0L)
+        // Deduplicate / union overlapping intervals before summing so concurrent rows never double-count
+        val sortedAsc = filtered.sortedBy { it.startTime }
+        var highWaterEnd = cutoff
+        sortedAsc.forEach { s ->
+            val rawStart = s.startTime.coerceAtLeast(cutoff)
+            val end = (s.endTime ?: now).coerceAtLeast(rawStart)
+            val effectiveStart = rawStart.coerceAtLeast(highWaterEnd)
+            val dur = (end - effectiveStart).coerceAtLeast(0L)
+            if (end > highWaterEnd) highWaterEnd = end
+            if (dur <= 0L) return@forEach
+
             totalMs += dur
             weightedVol += dur * s.avgVolumePercent
             if (s.avgVolumePercent >= 70) highVolMs += dur
@@ -469,17 +476,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             volBandMs[vBand] += dur
 
-            cal.timeInMillis = clippedStart
+            cal.timeInMillis = effectiveStart
             val dayKey = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
             byDayKey[dayKey] = (byDayKey[dayKey] ?: 0L) + dur
 
-            val bIdx = (((clippedStart - cutoff) / bucketMs).toInt()).coerceIn(0, bucketCount - 1)
+            val bIdx = (((effectiveStart - cutoff) / bucketMs).toInt()).coerceIn(0, bucketCount - 1)
             buckets[bIdx.toString()] = (buckets[bIdx.toString()] ?: 0L) + dur
         }
 
         // Condense consecutive or overlapping sessions of the same device (gap <= 15 min) into one continuous block
         val mergeGapMs = 15 * 60_000L
-        val sortedAsc = filtered.sortedBy { it.startTime }
         val merged = mutableListOf<MergedSession>()
         for (s in sortedAsc) {
             val sStart = s.startTime.coerceAtLeast(cutoff)
@@ -525,9 +531,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val totalMin = totalMs / 60_000L
+        val totalMin = if (totalMs >= 15_000L) ((totalMs + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
         val activeDays = byDayKey.size.coerceAtLeast(1)
-        val peakMin = (byDayKey.values.maxOrNull() ?: 0L) / 60_000L
+        val peakRaw = byDayKey.values.maxOrNull() ?: 0L
+        val peakMin = if (peakRaw >= 15_000L) ((peakRaw + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
         val avgVol = if (totalMs > 0) (weightedVol.toFloat() / totalMs).roundToInt() else 0
         val highVolPct = if (totalMs > 0) ((highVolMs * 100f) / totalMs).roundToInt() else 0
 

@@ -38,6 +38,8 @@ class HeadphoneMonitorService : Service() {
     private val dao by lazy { AppDatabase.getInstance(applicationContext).sessionDao() }
 
     private var currentSessionId: Long? = null
+    private var sessionStarting = false
+    private var cancelPendingStart = false
     private var volumeSamples = mutableListOf<Int>()
     private var isHeadphoneConnected = false
     private var isPlayingAudio = false
@@ -57,10 +59,19 @@ class HeadphoneMonitorService : Service() {
         }
     }
 
+    private val playbackRecheck = Runnable {
+        isPlayingAudio = isActivelyPlayingAudio()
+        syncSessionState()
+    }
+
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
             isPlayingAudio = isActivelyPlayingAudio()
             syncSessionState()
+            // AudioManager.isMusicActive can lag 100-300ms behind AudioPlaybackCallback when a track starts;
+            // schedule a single one-shot recheck so song starts / track transitions are never missed.
+            handler.removeCallbacks(playbackRecheck)
+            handler.postDelayed(playbackRecheck, 400L)
         }
     }
 
@@ -68,6 +79,7 @@ class HeadphoneMonitorService : Service() {
         override fun run() {
             if (currentSessionId != null) {
                 volumeSamples.add(currentVolumePercent())
+                prefs.lastSessionHeartbeatMs = System.currentTimeMillis()
                 handler.postDelayed(this, 30_000L)
             }
         }
@@ -91,9 +103,15 @@ class HeadphoneMonitorService : Service() {
             return
         }
 
-        // Close any orphaned active rows left behind by force-stop / process kill, THEN evaluate active playback
+        // Close any orphaned active rows left behind by force-stop / swipe-kill using the last saved heartbeat
+        // (NEVER System.currentTimeMillis(), which would credit hours spent while the process was dead!)
         serviceScope.launch {
-            runCatching { dao.closeStaleSessions(System.currentTimeMillis()) }
+            val now = System.currentTimeMillis()
+            val safeEnd = prefs.lastSessionHeartbeatMs.takeIf { it in 1L..now } ?: now
+            runCatching {
+                dao.closeStaleSessions(safeEnd)
+                dao.pruneTinySessions()
+            }
             handler.post {
                 runCatching {
                     audioManager?.registerAudioDeviceCallback(deviceCallback, handler)
@@ -105,6 +123,13 @@ class HeadphoneMonitorService : Service() {
                 }
             }
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (currentSessionId != null || sessionStarting) {
+            prefs.lastSessionHeartbeatMs = System.currentTimeMillis()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -164,24 +189,41 @@ class HeadphoneMonitorService : Service() {
             isHeadphoneConnected && isPlayingAudio
         }
         if (shouldTrack) {
-            if (currentSessionId == null) {
+            cancelPendingStart = false
+            if (currentSessionId == null && !sessionStarting) {
+                sessionStarting = true
                 val vol = currentVolumePercent()
                 volumeSamples.clear()
                 volumeSamples.add(vol)
+                prefs.lastSessionHeartbeatMs = now
+                val devName = activeDeviceName
+                val devAddr = activeDeviceAddress
                 serviceScope.launch {
                     val id = dao.insert(
                         ListeningSession(
-                            deviceName = activeDeviceName,
-                            deviceAddress = activeDeviceAddress,
+                            deviceName = devName,
+                            deviceAddress = devAddr,
                             startTime = now,
                             endTime = null,
                             avgVolumePercent = vol
                         )
                     )
-                    currentSessionId = id
-                    handler.removeCallbacks(volumeSampler)
-                    handler.postDelayed(volumeSampler, 30_000L)
-                    updateNotification("$activeDeviceName · REC")
+                    handler.post {
+                        sessionStarting = false
+                        if (cancelPendingStart) {
+                            cancelPendingStart = false
+                            val endNow = System.currentTimeMillis()
+                            prefs.lastSessionHeartbeatMs = endNow
+                            serviceScope.launch {
+                                dao.closeSession(id, endNow, vol)
+                            }
+                        } else {
+                            currentSessionId = id
+                            handler.removeCallbacks(volumeSampler)
+                            handler.postDelayed(volumeSampler, 30_000L)
+                            updateNotification("$devName · REC")
+                        }
+                    }
                 }
             }
         } else {
@@ -190,10 +232,14 @@ class HeadphoneMonitorService : Service() {
     }
 
     private fun closeActiveSession() {
+        if (sessionStarting) {
+            cancelPendingStart = true
+        }
         val id = currentSessionId ?: return
         handler.removeCallbacks(volumeSampler)
         val avg = if (volumeSamples.isNotEmpty()) volumeSamples.average().toInt() else currentVolumePercent()
         val endTime = System.currentTimeMillis()
+        prefs.lastSessionHeartbeatMs = endTime
         currentSessionId = null
         volumeSamples.clear()
         serviceScope.launch {
@@ -261,6 +307,7 @@ class HeadphoneMonitorService : Service() {
     override fun onDestroy() {
         closeActiveSession()
         handler.removeCallbacks(volumeSampler)
+        handler.removeCallbacks(playbackRecheck)
         if (callbacksRegistered) {
             runCatching {
                 audioManager?.unregisterAudioDeviceCallback(deviceCallback)

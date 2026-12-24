@@ -26,6 +26,10 @@ class PreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_TRACK_ON_CONNECT, false)
         set(value) = prefs.edit().putBoolean(KEY_TRACK_ON_CONNECT, value).apply()
 
+    var lastSessionHeartbeatMs: Long
+        get() = prefs.getLong(KEY_LAST_HEARTBEAT, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_HEARTBEAT, value).apply()
+
     var demoSeeded: Boolean
         get() = prefs.getBoolean(KEY_DEMO_SEEDED, false)
         set(value) = prefs.edit().putBoolean(KEY_DEMO_SEEDED, value).apply()
@@ -84,6 +88,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_THEME = "theme_key"
         private const val KEY_AUTO_TRACK = "auto_tracking"
         private const val KEY_TRACK_ON_CONNECT = "track_on_connect"
+        private const val KEY_LAST_HEARTBEAT = "last_session_heartbeat_ms"
         private const val KEY_DEMO_SEEDED = "demo_seeded"
         private const val KEY_DEVICE_ADDR = "preferred_device_address"
         private const val KEY_PRESET_ID = "selected_preset_id"

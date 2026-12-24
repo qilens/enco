@@ -20,6 +20,8 @@
 - 正在播放的会话会实时推进（`–NOW`），间隔 15 分钟内的碎片播放自动合并为完整片段
 - 点击 `VOL` 卡片可拉起底部抽屉，按五个音量区间查看各档位占总聆听时间的比例
 
+> 建议：为保证精准获取时长，可在多任务界面将 Enco 下拉锁定，并在「设置 → 应用管理 → Enco → 耗电管理」中选择「允许后台高耗电」。
+
 <p align="left">
   <img src="docs/screenshots/stats.png" width="240" alt="STATS 聆听统计" />
   <img src="docs/screenshots/stats_vol.png" width="240" alt="VOL 音量分布" />
@@ -51,4 +53,4 @@ gradle assembleDebug
 
 ---
 
-> 请注意：本项目目前仍处于早期开发阶段（v1.0.2），尚不完善。测试基于 OriginOS 7（Android 17）。
+> 请注意：本项目目前仍处于早期开发阶段（v1.0.3），尚不完善。测试基于 OriginOS 7（Android 17）。
