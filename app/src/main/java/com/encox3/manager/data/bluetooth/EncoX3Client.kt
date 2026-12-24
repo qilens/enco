@@ -15,6 +15,7 @@ import com.encox3.manager.data.protocol.AncLevel
 import com.encox3.manager.data.protocol.AncMode
 import com.encox3.manager.data.protocol.BatteryState
 import com.encox3.manager.data.protocol.ConnectedHostDevice
+import com.encox3.manager.data.protocol.EarbudColor
 import com.encox3.manager.data.protocol.EncoX3Protocol
 import com.encox3.manager.data.protocol.ParsedPacket
 import com.encox3.manager.data.protocol.SpatialMode
@@ -64,6 +65,8 @@ data class DeviceSnapshot(
     val vocalEnhance: Boolean = false,
     val spatialMode: SpatialMode = SpatialMode.OFF,
     val activeEqModeType: Int? = null,
+    val colorId: Int? = null,
+    val earbudColor: EarbudColor = EarbudColor.BLACK,
     val multiConnectDevices: List<ConnectedHostDevice> = emptyList(),
     val codecLabel: String = "LHDC 5.0",
     val firmware: String = "v1.2.4",
@@ -276,6 +279,8 @@ class EncoX3Client(private val context: Context) {
                     delay(60)
                     sendRaw(EncoX3Protocol.queryBattery())
                     delay(40)
+                    sendRaw(EncoX3Protocol.queryColorId())
+                    delay(40)
                     sendRaw(EncoX3Protocol.queryAnc())
                     delay(40)
                     sendRaw(EncoX3Protocol.queryEq())
@@ -284,6 +289,11 @@ class EncoX3Client(private val context: Context) {
                 }
             }
             is ParsedPacket.Battery -> _snapshot.update { it.copy(battery = parsed.state) }
+            is ParsedPacket.ColorId -> {
+                val color = mapEncoX3Color(parsed.colorId)
+                appendLog("SYS", "COLOR_ID=${parsed.colorId} -> $color")
+                _snapshot.update { it.copy(colorId = parsed.colorId, earbudColor = color) }
+            }
             is ParsedPacket.EqMode -> _snapshot.update { it.copy(activeEqModeType = parsed.modeType) }
             is ParsedPacket.Anc -> _snapshot.update { cur ->
                 val incomingLevel = parsed.state.level
@@ -421,5 +431,15 @@ class EncoX3Client(private val context: Context) {
 
     companion object {
         private const val MAX_PROTO_LOG_BYTES = 128L * 1024L // 128 KB per file, 1 rotated backup (<= 256 KB total)
+
+        /**
+         * Maps OPPO Enco X3 0x010B getEarBudsColorID byte to colorway:
+         * OPPO Enco X3 ships in 雅黑 (Black) and 米白 (Cream White).
+         * Standard OPPO colorId: 1 = White/Cream, 2 = Black (verified against real hardware).
+         */
+        fun mapEncoX3Color(colorId: Int): EarbudColor = when (colorId) {
+            1 -> EarbudColor.WHITE
+            else -> EarbudColor.BLACK
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.encox3.manager.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
@@ -81,6 +82,7 @@ import com.encox3.manager.data.bluetooth.ConnectionState
 import com.encox3.manager.data.bluetooth.DeviceSnapshot
 import com.encox3.manager.data.protocol.AncLevel
 import com.encox3.manager.data.protocol.AncMode
+import com.encox3.manager.data.protocol.EarbudColor
 import com.encox3.manager.data.protocol.SpatialMode
 import com.encox3.manager.ui.components.SegmentedPill
 import com.encox3.manager.ui.theme.LocalAppPalette
@@ -132,12 +134,23 @@ fun LiveScreen(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.oppo_enco_x3),
-                contentDescription = "OPPO Enco X3",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
+            Crossfade(
+                targetState = snapshot.earbudColor,
+                animationSpec = tween(260),
+                label = "heroColor"
+            ) { color ->
+                val resId = if (color == EarbudColor.WHITE) {
+                    R.drawable.oppo_enco_x3_white
+                } else {
+                    R.drawable.oppo_enco_x3
+                }
+                Image(
+                    painter = painterResource(id = resId),
+                    contentDescription = "OPPO Enco X3",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))

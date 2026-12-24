@@ -47,6 +47,11 @@ data class AncState(
     }
 }
 
+enum class EarbudColor {
+    BLACK,
+    WHITE
+}
+
 enum class SpatialMode(val label: String, val wireValue: Byte) {
     OFF("关闭", 0x00),
     FIXED("固定", 0x01),
@@ -74,6 +79,7 @@ sealed class ParsedPacket {
     data class Battery(val state: BatteryState) : ParsedPacket()
     data class Anc(val state: AncState) : ParsedPacket()
     data class EqMode(val modeType: Int) : ParsedPacket()
+    data class ColorId(val colorId: Int) : ParsedPacket()
     data class MultiConnect(val devices: List<ConnectedHostDevice>) : ParsedPacket()
     data class Unknown(val command: Int, val seq: Byte, val payload: ByteArray) : ParsedPacket()
 }
@@ -96,6 +102,8 @@ object EncoX3Protocol {
     const val CMD_AUTH_REQ = 0x0500           // wire: 00 05 -> resp 00 85
     const val CMD_BATTERY_QUERY = 0x0106      // wire: 06 01 -> resp 06 81 (0x8106)
     const val CMD_BATTERY_RESP = 0x8106
+    const val CMD_COLOR_QUERY = 0x010B        // wire: 0B 01 (267) -> resp 0B 81 (0x810B) getEarBudsColorID
+    const val CMD_COLOR_RESP = 0x810B
     const val CMD_ANC_QUERY = 0x010C          // wire: 0C 01 -> resp 0C 81 (0x810C)
     const val CMD_ANC_RESP = 0x810C
     const val CMD_EQ_QUERY = 0x010F           // wire: 0F 01 (271) -> resp 0F 81 (0x810F)
@@ -148,6 +156,8 @@ object EncoX3Protocol {
     }
 
     fun queryBattery(): ByteArray = buildFrame(CMD_BATTERY_QUERY)
+
+    fun queryColorId(): ByteArray = buildFrame(CMD_COLOR_QUERY)
 
     fun queryAnc(): ByteArray = buildFrame(CMD_ANC_QUERY, byteArrayOf(0x01, 0x01))
 
@@ -221,12 +231,22 @@ object EncoX3Protocol {
         return when (cmd) {
             CMD_AUTH_REQ -> ParsedPacket.AuthChallenge(seq)
             CMD_BATTERY_RESP -> parseBatteryPayload(payload)
+            CMD_COLOR_RESP -> parseColorIdResp(payload)
             CMD_ANC_RESP -> parseAncQueryResp(payload)
             CMD_EQ_RESP -> parseEqQueryResp(payload)
             CMD_MULTI_CONNECT_RESP -> parseMultiConnectPayload(payload, skipStatus = true)
             CMD_PUSH_EVENT -> parsePushEvent(payload)
             else -> ParsedPacket.Unknown(cmd, seq, payload)
         }
+    }
+
+    private fun parseColorIdResp(payload: ByteArray): ParsedPacket.ColorId? {
+        // HeyMelody PollCommandManager handleRecvEarBudsColorID (0x810B):
+        //   payload[0] = status (0x00 = OK), payload[1] = 1-byte unsigned colorId
+        if (payload.size >= 2 && payload[0].toInt() == 0) {
+            return ParsedPacket.ColorId(payload[1].toInt() and 0xFF)
+        }
+        return null
     }
 
     private fun parseEqQueryResp(payload: ByteArray): ParsedPacket.EqMode? {
