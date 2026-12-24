@@ -1,0 +1,22 @@
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+
+# Local environment & IDE
+local.properties
+.idea/
+*.iml
+*.ipr
+*.iws
+.cxx/
+
+# Keystores & secrets
+*.jks
+*.keystore
+
+# OS junk
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Minimalist single in-ear earbud silhouette matching launcher icon, with punched-out acoustic vent dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M13.58,2 C8.71,2 5.47,4.85 5.47,8.81 C5.47,12.50 8.32,14.99 12.59,15.27 L12.59,20.02 C12.59,21.13 13.47,22 14.57,22 L16.55,22 C17.66,22 18.53,21.13 18.53,20.02 L18.53,8.14 C18.53,4.30 16.63,2 13.58,2 Z M10.42,8.54 m-1.7,0 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0 Z" />
+</vector>
