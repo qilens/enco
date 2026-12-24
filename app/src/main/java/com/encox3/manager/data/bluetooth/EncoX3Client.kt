@@ -384,6 +384,8 @@ class EncoX3Client(private val context: Context) {
         }
     }
 
+    fun isSocketConnected(): Boolean = socket?.isConnected == true
+
     fun disconnect(quiet: Boolean = false) {
         readerJob?.cancel()
         readerJob = null
@@ -403,11 +405,21 @@ class EncoX3Client(private val context: Context) {
         val line = "${timeFmt.format(Date())} $dir $data"
         Log.e("EncoX3Proto", line)
         runCatching {
-            File(context.filesDir, "proto.log").appendText("$line\n")
+            val logFile = File(context.filesDir, "proto.log")
+            if (logFile.exists() && logFile.length() >= MAX_PROTO_LOG_BYTES) {
+                val backup = File(context.filesDir, "proto.log.1")
+                if (backup.exists()) backup.delete()
+                logFile.renameTo(backup)
+            }
+            logFile.appendText("$line\n")
         }
         val entry = PacketLogEntry(time = timeFmt.format(Date()), dir = dir, data = data)
         _snapshot.update { state ->
             state.copy(logs = (listOf(entry) + state.logs).take(60))
         }
+    }
+
+    companion object {
+        private const val MAX_PROTO_LOG_BYTES = 128L * 1024L // 128 KB per file, 1 rotated backup (<= 256 KB total)
     }
 }

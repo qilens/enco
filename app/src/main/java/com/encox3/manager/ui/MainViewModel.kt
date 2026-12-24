@@ -18,6 +18,7 @@ import com.encox3.manager.ui.model.SoundPreset
 import com.encox3.manager.ui.theme.AppPalette
 import com.encox3.manager.ui.theme.AppThemes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -130,6 +131,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _autoTracking = MutableStateFlow(prefs.autoTracking)
     val autoTracking: StateFlow<Boolean> = _autoTracking.asStateFlow()
 
+    private val _trackOnConnect = MutableStateFlow(prefs.trackOnConnectOnly)
+    val trackOnConnect: StateFlow<Boolean> = _trackOnConnect.asStateFlow()
+
     private val allSessions = dao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -151,6 +155,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ComputedStats())
 
     private val dateFmt = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
+    private var permissionsGranted = false
+    private var bgDisconnectJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -173,8 +179,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onPermissionsReady() {
+        permissionsGranted = true
+        bgDisconnectJob?.cancel()
+        bgDisconnectJob = null
         client.refreshPairedDevices()
         client.connectPreferredOrAuto(prefs.preferredDeviceAddress)
+    }
+
+    fun onAppBackground() {
+        bgDisconnectJob?.cancel()
+        bgDisconnectJob = viewModelScope.launch {
+            delay(30_000L)
+            if (client.isSocketConnected()) {
+                client.disconnect(quiet = true)
+            }
+        }
+    }
+
+    fun onAppForeground() {
+        bgDisconnectJob?.cancel()
+        bgDisconnectJob = null
+        if (!permissionsGranted) return
+        if (!client.isSocketConnected()) {
+            client.refreshPairedDevices()
+            client.connectPreferredOrAuto(prefs.preferredDeviceAddress)
+        } else {
+            client.requestRefresh()
+        }
     }
 
     fun refreshDevice() {
@@ -317,6 +348,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_autoTracking.value
         _autoTracking.value = next
         prefs.autoTracking = next
+        com.encox3.manager.service.HeadphoneMonitorService.syncPrefs(getApplication())
+    }
+
+    fun setTrackOnConnect(enabled: Boolean) {
+        if (_trackOnConnect.value == enabled) return
+        _trackOnConnect.value = enabled
+        prefs.trackOnConnectOnly = enabled
+        com.encox3.manager.service.HeadphoneMonitorService.syncPrefs(getApplication())
     }
 
     private fun seedDemoHistory() {

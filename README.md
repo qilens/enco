@@ -51,4 +51,4 @@ gradle assembleDebug
 
 ---
 
-> 请注意：本项目目前仍处于早期开发阶段（v1.0.1），尚不完善。测试基于 OriginOS 7（Android 17）。
+> 请注意：本项目目前仍处于早期开发阶段（v1.0.2），尚不完善。测试基于 OriginOS 7（Android 17）。

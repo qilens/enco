@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.encox3.manager.service.HeadphoneMonitorService
@@ -99,6 +103,18 @@ private fun EncoX3App(
     onStartMonitorService: () -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> vm.onAppForeground()
+                Lifecycle.Event.ON_STOP -> vm.onAppBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val tabs = AppTab.entries
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
@@ -117,6 +133,7 @@ private fun EncoX3App(
     val lhdcEnabled by vm.lhdcEnabled.collectAsStateWithLifecycle()
     val lowLatency by vm.lowLatency.collectAsStateWithLifecycle()
     val autoTracking by vm.autoTracking.collectAsStateWithLifecycle()
+    val trackOnConnect by vm.trackOnConnect.collectAsStateWithLifecycle()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -236,7 +253,9 @@ private fun EncoX3App(
             snapshot = snapshot,
             currentTheme = currentTheme,
             autoTracking = autoTracking,
+            trackOnConnect = trackOnConnect,
             onToggleAutoTracking = { vm.toggleAutoTracking() },
+            onSelectTrackOnConnect = { vm.setTrackOnConnect(it) },
             onSelectTheme = { vm.selectTheme(it) },
             onDismiss = { showSettings = false }
         )

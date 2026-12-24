@@ -1,5 +1,6 @@
 package com.encox3.manager.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +41,9 @@ fun SettingsSheet(
     snapshot: DeviceSnapshot,
     currentTheme: AppPalette,
     autoTracking: Boolean,
+    trackOnConnect: Boolean,
     onToggleAutoTracking: () -> Unit,
+    onSelectTrackOnConnect: (Boolean) -> Unit,
     onSelectTheme: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -94,6 +97,44 @@ fun SettingsSheet(
                         checkedTrackColor = palette.ink
                     )
                 )
+            }
+
+            AnimatedVisibility(visible = autoTracking) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surfaceSoft)
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to "播放计时", true to "连接计时").forEach { (isConnectMode, label) ->
+                        val active = trackOnConnect == isConnectMode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) palette.surface else androidx.compose.ui.graphics.Color.Transparent)
+                                .border(
+                                    width = if (active) 1.dp else 0.dp,
+                                    color = if (active) palette.border else androidx.compose.ui.graphics.Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSelectTrackOnConnect(isConnectMode) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) palette.ink else palette.inkMuted,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

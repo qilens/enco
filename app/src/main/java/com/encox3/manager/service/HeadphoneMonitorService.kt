@@ -59,7 +59,7 @@ class HeadphoneMonitorService : Service() {
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
-            isPlayingAudio = configs.isNotEmpty()
+            isPlayingAudio = isActivelyPlayingAudio()
             syncSessionState()
         }
     }
@@ -108,12 +108,26 @@ class HeadphoneMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            closeActiveSession()
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                closeActiveSession()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SYNC_PREFS -> {
+                evaluateAudioDevices()
+            }
         }
         return START_STICKY
+    }
+
+    private fun isActivelyPlayingAudio(): Boolean {
+        val am = audioManager ?: return false
+        return runCatching {
+            am.isMusicActive ||
+                am.mode == AudioManager.MODE_IN_COMMUNICATION ||
+                am.mode == AudioManager.MODE_IN_CALL
+        }.getOrDefault(false)
     }
 
     private fun evaluateAudioDevices() {
@@ -132,9 +146,8 @@ class HeadphoneMonitorService : Service() {
                 activeDeviceName = name
                 activeDeviceAddress = addr.ifBlank { name }
             }
-            // Query already-running playback immediately (callback only fires on subsequent changes)
-            isPlayingAudio = runCatching { am.activePlaybackConfigurations.isNotEmpty() }
-                .getOrDefault(isPlayingAudio)
+            // Query active audio state immediately (callback only fires on subsequent changes)
+            isPlayingAudio = isActivelyPlayingAudio()
             syncSessionState()
         }
     }
@@ -145,7 +158,12 @@ class HeadphoneMonitorService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        if (isHeadphoneConnected && isPlayingAudio) {
+        val shouldTrack = if (prefs.trackOnConnectOnly) {
+            isHeadphoneConnected
+        } else {
+            isHeadphoneConnected && isPlayingAudio
+        }
+        if (shouldTrack) {
             if (currentSessionId == null) {
                 val vol = currentVolumePercent()
                 volumeSamples.clear()
@@ -260,6 +278,7 @@ class HeadphoneMonitorService : Service() {
         private const val CHANNEL_ID = "encox3_tracking"
         private const val NOTIF_ID = 1003
         const val ACTION_STOP = "com.encox3.manager.STOP_TRACKING"
+        const val ACTION_SYNC_PREFS = "com.encox3.manager.SYNC_PREFS"
 
         fun start(context: Context) {
             runCatching {
@@ -267,6 +286,15 @@ class HeadphoneMonitorService : Service() {
                 ContextCompat.startForegroundService(context, intent)
             }.onFailure { e ->
                 Log.e(TAG, "Failed to start monitor service", e)
+            }
+        }
+
+        fun syncPrefs(context: Context) {
+            runCatching {
+                val intent = Intent(context, HeadphoneMonitorService::class.java).apply {
+                    action = ACTION_SYNC_PREFS
+                }
+                context.startService(intent)
             }
         }
     }

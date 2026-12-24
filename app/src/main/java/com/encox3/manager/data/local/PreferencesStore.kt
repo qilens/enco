@@ -22,6 +22,10 @@ class PreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_TRACK, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_TRACK, value).apply()
 
+    var trackOnConnectOnly: Boolean
+        get() = prefs.getBoolean(KEY_TRACK_ON_CONNECT, false)
+        set(value) = prefs.edit().putBoolean(KEY_TRACK_ON_CONNECT, value).apply()
+
     var demoSeeded: Boolean
         get() = prefs.getBoolean(KEY_DEMO_SEEDED, false)
         set(value) = prefs.edit().putBoolean(KEY_DEMO_SEEDED, value).apply()
@@ -79,6 +83,7 @@ class PreferencesStore(context: Context) {
     companion object {
         private const val KEY_THEME = "theme_key"
         private const val KEY_AUTO_TRACK = "auto_tracking"
+        private const val KEY_TRACK_ON_CONNECT = "track_on_connect"
         private const val KEY_DEMO_SEEDED = "demo_seeded"
         private const val KEY_DEVICE_ADDR = "preferred_device_address"
         private const val KEY_PRESET_ID = "selected_preset_id"
