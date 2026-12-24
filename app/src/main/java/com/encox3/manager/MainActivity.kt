@@ -131,7 +131,9 @@ private fun EncoX3App(
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val dualConnect by vm.dualConnect.collectAsStateWithLifecycle()
     val lhdcEnabled by vm.lhdcEnabled.collectAsStateWithLifecycle()
+    val gameMode by vm.gameMode.collectAsStateWithLifecycle()
     val lowLatency by vm.lowLatency.collectAsStateWithLifecycle()
+    val gameShooterSound by vm.gameShooterSound.collectAsStateWithLifecycle()
     val autoTracking by vm.autoTracking.collectAsStateWithLifecycle()
     val trackOnConnect by vm.trackOnConnect.collectAsStateWithLifecycle()
 
@@ -204,14 +206,18 @@ private fun EncoX3App(
                         snapshot = snapshot,
                         dualConnect = dualConnect,
                         lhdcEnabled = lhdcEnabled,
+                        gameMode = gameMode,
                         lowLatency = lowLatency,
+                        gameShooterSound = gameShooterSound,
                         onSelectAnc = { vm.setAncMode(it) },
                         onSelectAncLevel = { vm.setAncLevel(it) },
                         onToggleVocalEnhance = { vm.toggleVocalEnhance() },
                         onSelectSpatialMode = { vm.setSpatialMode(it) },
                         onToggleDualConnect = { vm.toggleDualConnect() },
                         onToggleLhdc = { vm.toggleLhdc() },
+                        onToggleGameMode = { vm.toggleGameMode() },
                         onToggleLowLatency = { vm.toggleLowLatency() },
+                        onSelectGameShooterSound = { vm.setGameShooterSound(it) },
                         onTapHero = { vm.refreshDevice() }
                     )
                     AppTab.STATS -> StatsScreen(

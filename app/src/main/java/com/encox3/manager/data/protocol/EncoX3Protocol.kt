@@ -80,6 +80,7 @@ sealed class ParsedPacket {
     data class Anc(val state: AncState) : ParsedPacket()
     data class EqMode(val modeType: Int) : ParsedPacket()
     data class ColorId(val colorId: Int) : ParsedPacket()
+    data class CodecType(val codecType: Int) : ParsedPacket()
     data class MultiConnect(val devices: List<ConnectedHostDevice>) : ParsedPacket()
     data class Unknown(val command: Int, val seq: Byte, val payload: ByteArray) : ParsedPacket()
 }
@@ -110,13 +111,17 @@ object EncoX3Protocol {
     const val CMD_EQ_RESP = 0x810F
     const val CMD_MULTI_CONNECT_QUERY = 0x0112 // wire: 12 01 (274) -> resp 12 81 (0x8112)
     const val CMD_MULTI_CONNECT_RESP = 0x8112
+    const val CMD_CODEC_QUERY = 0x0114        // wire: 14 01 (276) -> resp 14 81 (0x8114) getCurrentCodecType
+    const val CMD_CODEC_RESP = 0x8114
     const val CMD_PUSH_EVENT = 0x0204         // wire: 04 02 (Battery / ANC / Dual-device push)
 
-    const val CMD_FEATURE_SWITCH = 0x0403     // wire: 03 04 (1027)
+    const val CMD_FEATURE_SWITCH = 0x0403     // wire: 03 04 (1027) -> featureId: 6=低延迟, 21=双连, 39=游戏音效开关, 40=游戏模式主开关
     const val CMD_ANC_SET = 0x0404            // wire: 04 04 (1028) -> resp 04 84
     const val CMD_EQ_SET = 0x0406             // wire: 06 04 (1030) -> resp 06 84
     const val CMD_CUSTOM_EQ_SET = 0x0418      // wire: 18 04 (1048) -> resp 18 84 (HeadsetCoreService.N0)
+    const val CMD_HIGH_AUDIO_CODEC_SET = 0x041A // wire: 1A 04 (1050) -> HeadsetCoreService.W0 {codecType, hiResOpened, 0}
     const val CMD_SPATIAL_V2_SET = 0x0422     // wire: 22 04 (1058) -> resp 22 84
+    const val CMD_GAME_SOUND_SET = 0x0423     // wire: 23 04 (1059) -> HeadsetCoreService.R0 {type(0=关闭,1=射击), enabled}
 
     @Volatile
     private var seqCounter = 0x42
@@ -165,8 +170,20 @@ object EncoX3Protocol {
 
     fun queryMultiConnect(): ByteArray = buildFrame(CMD_MULTI_CONNECT_QUERY)
 
+    fun queryCodecType(): ByteArray = buildFrame(CMD_CODEC_QUERY)
+
     fun setFeatureSwitch(featureId: Int, enabled: Boolean): ByteArray =
         buildFrame(CMD_FEATURE_SWITCH, byteArrayOf(featureId.toByte(), if (enabled) 0x01 else 0x00))
+
+    fun setLhdc(enabled: Boolean): ByteArray = buildFrame(
+        CMD_HIGH_AUDIO_CODEC_SET,
+        byteArrayOf(if (enabled) 0x08 else 0x00, if (enabled) 0x01 else 0x00, 0x00)
+    )
+
+    fun setGameSound(shooterEnabled: Boolean): ByteArray = buildFrame(
+        CMD_GAME_SOUND_SET,
+        byteArrayOf(if (shooterEnabled) 0x01 else 0x00, 0x01)
+    )
 
     fun setAncBitmask(mask: Int): ByteArray = buildFrame(
         CMD_ANC_SET,
@@ -235,6 +252,7 @@ object EncoX3Protocol {
             CMD_ANC_RESP -> parseAncQueryResp(payload)
             CMD_EQ_RESP -> parseEqQueryResp(payload)
             CMD_MULTI_CONNECT_RESP -> parseMultiConnectPayload(payload, skipStatus = true)
+            CMD_CODEC_RESP -> parseCodecResp(payload)
             CMD_PUSH_EVENT -> parsePushEvent(payload)
             else -> ParsedPacket.Unknown(cmd, seq, payload)
         }
@@ -245,6 +263,14 @@ object EncoX3Protocol {
         //   payload[0] = status (0x00 = OK), payload[1] = 1-byte unsigned colorId
         if (payload.size >= 2 && payload[0].toInt() == 0) {
             return ParsedPacket.ColorId(payload[1].toInt() and 0xFF)
+        }
+        return null
+    }
+
+    private fun parseCodecResp(payload: ByteArray): ParsedPacket.CodecType? {
+        // 0x8114 response: [status=00, codecType] (3 or 8 = LHDC, 0/1/2 = SBC/AAC)
+        if (payload.size >= 2 && payload[0].toInt() == 0) {
+            return ParsedPacket.CodecType(payload[1].toInt() and 0xFF)
         }
         return null
     }

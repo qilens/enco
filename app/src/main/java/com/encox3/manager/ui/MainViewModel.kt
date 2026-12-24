@@ -128,6 +128,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lowLatency = MutableStateFlow(prefs.lowLatencyEnabled)
     val lowLatency: StateFlow<Boolean> = _lowLatency.asStateFlow()
 
+    private val _gameMode = MutableStateFlow(prefs.gameModeEnabled)
+    val gameMode: StateFlow<Boolean> = _gameMode.asStateFlow()
+
+    private val _gameShooterSound = MutableStateFlow(prefs.gameShooterSound)
+    val gameShooterSound: StateFlow<Boolean> = _gameShooterSound.asStateFlow()
+
     private val _autoTracking = MutableStateFlow(prefs.autoTracking)
     val autoTracking: StateFlow<Boolean> = _autoTracking.asStateFlow()
 
@@ -173,6 +179,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (matched != null && _selectedPresetId.value != matched.id) {
                         _selectedPresetId.value = matched.id
                         prefs.selectedPresetId = matched.id
+                    }
+                }
+        }
+        // Keep LHDC toggle state in sync with real codec reported by 0x0114 (LHDC 5.0 vs AAC)
+        viewModelScope.launch {
+            client.snapshot
+                .map { it.codecLabel }
+                .distinctUntilChanged()
+                .collect { label ->
+                    val isLhdc = label.contains("LHDC", ignoreCase = true)
+                    if (_lhdcEnabled.value != isLhdc) {
+                        _lhdcEnabled.value = isLhdc
+                        prefs.lhdcEnabled = isLhdc
                     }
                 }
         }
@@ -336,12 +355,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_lhdcEnabled.value
         _lhdcEnabled.value = next
         prefs.lhdcEnabled = next
+        client.sendLhdc(next)
+    }
+
+    fun toggleGameMode() {
+        val next = !_gameMode.value
+        _gameMode.value = next
+        prefs.gameModeEnabled = next
+        client.sendGameModeMain(next)
     }
 
     fun toggleLowLatency() {
         val next = !_lowLatency.value
         _lowLatency.value = next
         prefs.lowLatencyEnabled = next
+        client.sendGameLowLatency(next)
+    }
+
+    fun setGameShooterSound(enabled: Boolean) {
+        if (_gameShooterSound.value == enabled) return
+        _gameShooterSound.value = enabled
+        prefs.gameShooterSound = enabled
+        client.sendGameSound(enabled)
     }
 
     fun toggleAutoTracking() {
@@ -484,13 +519,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             buckets[bIdx.toString()] = (buckets[bIdx.toString()] ?: 0L) + dur
         }
 
-        // Condense consecutive or overlapping sessions of the same device (gap <= 15 min) into one continuous block
-        val mergeGapMs = 15 * 60_000L
-        val merged = mutableListOf<MergedSession>()
+        // Merge only brief gaps (<= 1 min) and accumulate actual active ms so SESSIONS matches real total time
+        val mergeGapMs = 60_000L
+        data class MergedAcc(
+            val deviceName: String,
+            val startTime: Long,
+            val endTime: Long?,
+            val activeMs: Long
+        )
+        val mergedAcc = mutableListOf<MergedAcc>()
         for (s in sortedAsc) {
             val sStart = s.startTime.coerceAtLeast(cutoff)
             val sEnd = s.endTime
-            val last = merged.lastOrNull()
+            val effectiveEnd = (sEnd ?: now).coerceAtLeast(sStart)
+            if (sEnd != null && effectiveEnd - sStart < 15_000L) continue
+            val last = mergedAcc.lastOrNull()
             val lastEffectiveEnd = last?.endTime ?: now
             if (last != null &&
                 last.deviceName == s.deviceName &&
@@ -500,22 +543,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     last.endTime == null || sEnd == null -> null
                     else -> maxOf(last.endTime, sEnd)
                 }
-                val combinedDur = (((combinedEnd ?: now) - last.startTime) / 60_000L).coerceAtLeast(1L)
-                merged[merged.lastIndex] = last.copy(
+                val addedMs = (effectiveEnd - sStart.coerceAtLeast(lastEffectiveEnd)).coerceAtLeast(0L)
+                mergedAcc[mergedAcc.lastIndex] = last.copy(
                     endTime = combinedEnd,
-                    durationMinutes = combinedDur
+                    activeMs = last.activeMs + addedMs
                 )
             } else {
-                val durMin = (((sEnd ?: now) - sStart) / 60_000L).coerceAtLeast(1L)
-                merged.add(
-                    MergedSession(
+                val durMs = (effectiveEnd - sStart).coerceAtLeast(0L)
+                mergedAcc.add(
+                    MergedAcc(
                         deviceName = s.deviceName,
                         startTime = sStart,
                         endTime = sEnd,
-                        durationMinutes = durMin
+                        activeMs = durMs
                     )
                 )
             }
+        }
+        val merged = mergedAcc.map { acc ->
+            val durMin = if (acc.activeMs >= 15_000L) ((acc.activeMs + 30_000L) / 60_000L).coerceAtLeast(1L) else 1L
+            MergedSession(
+                deviceName = acc.deviceName,
+                startTime = acc.startTime,
+                endTime = acc.endTime,
+                durationMinutes = durMin
+            )
         }
         val mergedDesc = merged.reversed()
 
@@ -531,7 +583,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val totalMin = if (totalMs >= 15_000L) ((totalMs + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
+        val totalMin = merged.sumOf { it.durationMinutes }
         val activeDays = byDayKey.size.coerceAtLeast(1)
         val peakRaw = byDayKey.values.maxOrNull() ?: 0L
         val peakMin = if (peakRaw >= 15_000L) ((peakRaw + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L

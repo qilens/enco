@@ -94,7 +94,11 @@ fun SettingsSheet(
                     onCheckedChange = { onToggleAutoTracking() },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = palette.onInk,
-                        checkedTrackColor = palette.ink
+                        checkedTrackColor = palette.ink,
+                        checkedBorderColor = palette.ink,
+                        uncheckedThumbColor = palette.inkMuted,
+                        uncheckedTrackColor = palette.surfaceSoft,
+                        uncheckedBorderColor = palette.border
                     )
                 )
             }

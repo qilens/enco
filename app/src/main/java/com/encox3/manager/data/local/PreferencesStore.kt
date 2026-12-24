@@ -60,8 +60,16 @@ class PreferencesStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_LHDC, value).apply()
 
     var lowLatencyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LOW_LATENCY, false)
+        get() = prefs.getBoolean(KEY_LOW_LATENCY, true)
         set(value) = prefs.edit().putBoolean(KEY_LOW_LATENCY, value).apply()
+
+    var gameModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GAME_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_GAME_MODE, value).apply()
+
+    var gameShooterSound: Boolean
+        get() = prefs.getBoolean(KEY_GAME_SHOOTER_SOUND, false)
+        set(value) = prefs.edit().putBoolean(KEY_GAME_SHOOTER_SOUND, value).apply()
 
     var customSlots: List<CustomEqSlot>
         get() {
@@ -97,6 +105,8 @@ class PreferencesStore(context: Context) {
         private const val KEY_DUAL_CONNECT = "dual_connect"
         private const val KEY_LHDC = "lhdc_enabled"
         private const val KEY_LOW_LATENCY = "low_latency"
+        private const val KEY_GAME_MODE = "game_mode_main"
+        private const val KEY_GAME_SHOOTER_SOUND = "game_shooter_sound"
         private const val KEY_CUSTOM_SLOTS = "custom_eq_slots"
     }
 }

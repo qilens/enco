@@ -286,6 +286,8 @@ class EncoX3Client(private val context: Context) {
                     sendRaw(EncoX3Protocol.queryEq())
                     delay(40)
                     sendRaw(EncoX3Protocol.queryMultiConnect())
+                    delay(40)
+                    sendRaw(EncoX3Protocol.queryCodecType())
                 }
             }
             is ParsedPacket.Battery -> _snapshot.update { it.copy(battery = parsed.state) }
@@ -318,6 +320,12 @@ class EncoX3Client(private val context: Context) {
                 )
             }
             is ParsedPacket.MultiConnect -> _snapshot.update { it.copy(multiConnectDevices = parsed.devices) }
+            is ParsedPacket.CodecType -> {
+                val isLhdc = parsed.codecType == 3 || parsed.codecType == 8
+                val label = if (isLhdc) "LHDC 5.0" else "AAC"
+                appendLog("SYS", "CODEC=${parsed.codecType} ($label)")
+                _snapshot.update { it.copy(codecLabel = label) }
+            }
             else -> Unit
         }
     }
@@ -370,6 +378,37 @@ class EncoX3Client(private val context: Context) {
 
     fun sendDualConnect(enabled: Boolean) {
         sendRaw(EncoX3Protocol.setFeatureSwitch(21, enabled))
+    }
+
+    fun sendLhdc(enabled: Boolean) {
+        // Official HeyMelody HeadsetCoreService.W0 (cmd 0x041A / 1050): {8, 1, 0} for LHDC 5.0, {0, 0, 0} for AAC
+        _snapshot.update { it.copy(codecLabel = if (enabled) "LHDC 5.0" else "AAC") }
+        scope.launch {
+            sendRaw(EncoX3Protocol.setLhdc(enabled))
+            delay(1500)
+            if (isSocketConnected()) {
+                sendRaw(EncoX3Protocol.queryCodecType())
+            }
+        }
+    }
+
+    fun sendGameModeMain(enabled: Boolean) {
+        // Official HeyMelody GameSetFragment setGameModeMainEnable: cmd 0x0403 featureId = 40
+        sendRaw(EncoX3Protocol.setFeatureSwitch(40, enabled))
+    }
+
+    fun sendGameLowLatency(enabled: Boolean) {
+        // Official HeyMelody GameSetFragment setGameModeStatus: cmd 0x0403 featureId = 6
+        sendRaw(EncoX3Protocol.setFeatureSwitch(6, enabled))
+    }
+
+    fun sendGameSound(shooterEnabled: Boolean) {
+        // Official HeyMelody GameSetFragment: featureId 39 + cmd 0x0423 (1059) {1=射击音效 / 0=关闭, 1}
+        scope.launch {
+            sendRaw(EncoX3Protocol.setFeatureSwitch(39, shooterEnabled))
+            delay(40)
+            sendRaw(EncoX3Protocol.setGameSound(shooterEnabled))
+        }
     }
 
     fun requestRefresh() {

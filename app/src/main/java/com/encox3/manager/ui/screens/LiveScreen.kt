@@ -92,21 +92,40 @@ fun LiveScreen(
     snapshot: DeviceSnapshot,
     dualConnect: Boolean,
     lhdcEnabled: Boolean,
+    gameMode: Boolean,
     lowLatency: Boolean,
+    gameShooterSound: Boolean,
     onSelectAnc: (AncMode) -> Unit,
     onSelectAncLevel: (AncLevel) -> Unit,
     onToggleVocalEnhance: () -> Unit,
     onSelectSpatialMode: (SpatialMode) -> Unit,
     onToggleDualConnect: () -> Unit,
     onToggleLhdc: () -> Unit,
+    onToggleGameMode: () -> Unit,
     onToggleLowLatency: () -> Unit,
+    onSelectGameShooterSound: (Boolean) -> Unit,
     onTapHero: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     val isConnected = snapshot.connectionState == ConnectionState.CONNECTED
     var showSpatialPopover by remember { mutableStateOf(false) }
     var showDualPopover by remember { mutableStateOf(false) }
+    var showGamePopover by remember { mutableStateOf(false) }
     val dotColor = when (snapshot.connectionState) {
         ConnectionState.CONNECTED -> palette.green
         ConnectionState.CONNECTING -> palette.starGold
@@ -314,10 +333,7 @@ fun LiveScreen(
                     Switch(
                         checked = snapshot.vocalEnhance,
                         onCheckedChange = { onToggleVocalEnhance() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.onInk,
-                            checkedTrackColor = palette.ink
-                        )
+                        colors = switchColors
                     )
                 }
             }
@@ -417,10 +433,7 @@ fun LiveScreen(
                             Switch(
                                 checked = dualConnect,
                                 onCheckedChange = { onToggleDualConnect() },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = palette.onInk,
-                                    checkedTrackColor = palette.ink
-                                )
+                                colors = switchColors
                             )
                         }
                         snapshot.multiConnectDevices.forEach { host ->
@@ -461,8 +474,103 @@ fun LiveScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ToggleTile(Icons.Rounded.HighQuality, "LHDC", isConnected && lhdcEnabled, isConnected, onToggleLhdc, Modifier.weight(1f))
-            ToggleTile(Icons.Rounded.Speed, "GAME", isConnected && lowLatency, isConnected, onToggleLowLatency, Modifier.weight(1f))
+            ToggleTile(
+                icon = Icons.Rounded.HighQuality,
+                label = "LHDC",
+                active = isConnected && lhdcEnabled,
+                enabled = isConnected,
+                onClick = onToggleLhdc,
+                modifier = Modifier.weight(1f)
+            )
+
+            Box(modifier = Modifier.weight(1f)) {
+                ToggleTile(
+                    icon = Icons.Rounded.Speed,
+                    label = "游戏模式",
+                    active = isConnected && gameMode,
+                    enabled = isConnected,
+                    onClick = { showGamePopover = !showGamePopover },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SmoothPopover(
+                    expanded = showGamePopover,
+                    onDismissRequest = { showGamePopover = false },
+                    alignment = Alignment.BottomEnd
+                ) {
+                    Column(
+                        modifier = Modifier.width(228.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "游戏模式",
+                                color = palette.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Switch(
+                                checked = gameMode,
+                                onCheckedChange = { onToggleGameMode() },
+                                colors = switchColors
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (gameMode) 1f else 0.42f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "游戏低延迟",
+                                color = palette.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = lowLatency,
+                                enabled = gameMode,
+                                onCheckedChange = { onToggleLowLatency() },
+                                colors = switchColors
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (gameMode) 1f else 0.42f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(true to "射击音效", false to "关闭").forEach { (isShooter, label) ->
+                                val selected = gameShooterSound == isShooter
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) palette.ink else palette.surfaceSoft)
+                                        .clickable(enabled = gameMode) {
+                                            onSelectGameShooterSound(isShooter)
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) palette.onInk else palette.inkMuted,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(110.dp))
@@ -477,6 +585,20 @@ private fun BatteryChip(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
@@ -555,6 +677,20 @@ private fun AncModeTile(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     Column(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.42f)
@@ -596,6 +732,20 @@ private fun SmoothPopover(
     content: @Composable () -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     val visibleState = remember { MutableTransitionState(false) }
     LaunchedEffect(expanded) {
         visibleState.targetState = expanded
@@ -655,6 +805,20 @@ private fun PopoverChip(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -690,6 +854,20 @@ private fun ToggleTile(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onInk,
+        checkedTrackColor = palette.ink,
+        checkedBorderColor = palette.ink,
+        uncheckedThumbColor = palette.inkMuted,
+        uncheckedTrackColor = palette.surfaceSoft,
+        uncheckedBorderColor = palette.border,
+        disabledCheckedThumbColor = palette.onInk,
+        disabledCheckedTrackColor = palette.ink,
+        disabledCheckedBorderColor = palette.ink,
+        disabledUncheckedThumbColor = palette.inkSubtle,
+        disabledUncheckedTrackColor = palette.surfaceSoft,
+        disabledUncheckedBorderColor = palette.border
+    )
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.42f)
