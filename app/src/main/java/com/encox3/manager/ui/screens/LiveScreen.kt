@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.NoiseControlOff
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.SpatialAudioOff
@@ -91,7 +92,6 @@ import com.encox3.manager.ui.theme.LocalAppPalette
 fun LiveScreen(
     snapshot: DeviceSnapshot,
     dualConnect: Boolean,
-    lhdcEnabled: Boolean,
     gameMode: Boolean,
     lowLatency: Boolean,
     gameShooterSound: Boolean,
@@ -100,7 +100,7 @@ fun LiveScreen(
     onToggleVocalEnhance: () -> Unit,
     onSelectSpatialMode: (SpatialMode) -> Unit,
     onToggleDualConnect: () -> Unit,
-    onToggleLhdc: () -> Unit,
+    onSetFindEarbuds: (Boolean) -> Unit,
     onToggleGameMode: () -> Unit,
     onToggleLowLatency: () -> Unit,
     onSelectGameShooterSound: (Boolean) -> Unit,
@@ -125,6 +125,7 @@ fun LiveScreen(
     val isConnected = snapshot.connectionState == ConnectionState.CONNECTED
     var showSpatialPopover by remember { mutableStateOf(false) }
     var showDualPopover by remember { mutableStateOf(false) }
+    var showFindPopover by remember { mutableStateOf(false) }
     var showGamePopover by remember { mutableStateOf(false) }
     val dotColor = when (snapshot.connectionState) {
         ConnectionState.CONNECTED -> palette.green
@@ -474,14 +475,39 @@ fun LiveScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ToggleTile(
-                icon = Icons.Rounded.HighQuality,
-                label = "LHDC",
-                active = isConnected && lhdcEnabled,
-                enabled = isConnected,
-                onClick = onToggleLhdc,
-                modifier = Modifier.weight(1f)
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                ToggleTile(
+                    icon = Icons.Rounded.NotificationsActive,
+                    label = if (isConnected && snapshot.findRinging) "响铃中" else "查找耳机",
+                    active = isConnected && snapshot.findRinging,
+                    enabled = isConnected,
+                    onClick = { showFindPopover = !showFindPopover },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SmoothPopover(
+                    expanded = showFindPopover,
+                    onDismissRequest = { showFindPopover = false },
+                    alignment = Alignment.BottomStart
+                ) {
+                    Row(
+                        modifier = Modifier.width(204.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "播放提示音",
+                            color = palette.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Switch(
+                            checked = snapshot.findRinging,
+                            onCheckedChange = { onSetFindEarbuds(it) },
+                            colors = switchColors
+                        )
+                    }
+                }
+            }
 
             Box(modifier = Modifier.weight(1f)) {
                 ToggleTile(
@@ -499,7 +525,7 @@ fun LiveScreen(
                 ) {
                     Column(
                         modifier = Modifier.width(228.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -544,29 +570,21 @@ fun LiveScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .alpha(if (gameMode) 1f else 0.42f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf(true to "射击音效", false to "关闭").forEach { (isShooter, label) ->
-                                val selected = gameShooterSound == isShooter
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) palette.ink else palette.surfaceSoft)
-                                        .clickable(enabled = gameMode) {
-                                            onSelectGameShooterSound(isShooter)
-                                        }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) palette.onInk else palette.inkMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "射击音效",
+                                color = palette.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Switch(
+                                checked = gameShooterSound,
+                                enabled = gameMode,
+                                onCheckedChange = { onSelectGameShooterSound(it) },
+                                colors = switchColors
+                            )
                         }
                     }
                 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.encox3.manager.ui.ComputedStats
+import com.encox3.manager.ui.MergedSession
 import com.encox3.manager.ui.StatsRange
 import com.encox3.manager.ui.VolumeBucket
 import com.encox3.manager.ui.components.MinimalAreaChart
@@ -60,6 +61,7 @@ fun StatsScreen(
     val dateFmt = remember { SimpleDateFormat("MM.dd", Locale.getDefault()) }
     val hmFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var showVolumeSheet by remember { mutableStateOf(false) }
+    var showPeakSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -137,8 +139,18 @@ fun StatsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MetricMiniCard("AVG/D", "${avgH}h ${avgM}m", Modifier.weight(1f))
-            MetricMiniCard("PEAK", "${peakH}h ${peakM}m", Modifier.weight(1f))
+            if (selectedRange == StatsRange.TODAY) {
+                MetricMiniCard("VS YDAY", stats.vsYesterdayText, Modifier.weight(1f))
+                MetricMiniCard(
+                    label = "PEAK",
+                    value = "${peakH}h ${peakM}m",
+                    modifier = Modifier.weight(1f),
+                    onClick = { showPeakSheet = true }
+                )
+            } else {
+                MetricMiniCard("AVG/D", "${avgH}h ${avgM}m", Modifier.weight(1f))
+                MetricMiniCard("PEAK", "${peakH}h ${peakM}m", Modifier.weight(1f))
+            }
             MetricMiniCard(
                 label = "VOL",
                 value = "${stats.avgVolumePercent}%",
@@ -267,6 +279,139 @@ fun StatsScreen(
             buckets = stats.volumeBuckets,
             onDismiss = { showVolumeSheet = false }
         )
+    }
+
+    if (showPeakSheet) {
+        PeakSessionsSheet(
+            topSessions = stats.topSessions,
+            hmFmt = hmFmt,
+            onDismiss = { showPeakSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PeakSessionsSheet(
+    topSessions: List<MergedSession>,
+    hmFmt: SimpleDateFormat,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.canvas
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "PEAK",
+                    color = palette.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = "TOP 3",
+                    color = palette.inkMuted,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (topSessions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                        .padding(vertical = 22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "--",
+                        color = palette.inkSubtle,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    topSessions.forEachIndexed { idx, session ->
+                        val startStr = hmFmt.format(Date(session.startTime))
+                        val endStr = session.endTime?.let { hmFmt.format(Date(it)) } ?: "NOW"
+                        val durMin = session.durationMinutes
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.surface)
+                                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "#${idx + 1}",
+                                    color = if (idx == 0) palette.amberInk else palette.inkMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Column {
+                                    Text(
+                                        text = "$startStr–$endStr",
+                                        color = palette.ink,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                    Text(
+                                        text = session.deviceName,
+                                        color = palette.inkMuted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(palette.surfaceSoft)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (durMin >= 60) "${durMin / 60}h ${durMin % 60}m" else "${durMin}m",
+                                    color = palette.ink,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

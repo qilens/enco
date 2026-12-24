@@ -54,7 +54,7 @@ import com.encox3.manager.ui.components.FloatingBottomBar
 import com.encox3.manager.ui.components.MyDevicesCircleButton
 import com.encox3.manager.ui.screens.DevicesSheet
 import com.encox3.manager.ui.screens.LiveScreen
-import com.encox3.manager.ui.screens.SettingsSheet
+import com.encox3.manager.ui.screens.SettingsDrawer
 import com.encox3.manager.ui.screens.SoundScreen
 import com.encox3.manager.ui.screens.StatsScreen
 import com.encox3.manager.ui.theme.AppPalette
@@ -130,7 +130,6 @@ private fun EncoX3App(
     val selectedPresetId by vm.selectedPresetId.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val dualConnect by vm.dualConnect.collectAsStateWithLifecycle()
-    val lhdcEnabled by vm.lhdcEnabled.collectAsStateWithLifecycle()
     val gameMode by vm.gameMode.collectAsStateWithLifecycle()
     val lowLatency by vm.lowLatency.collectAsStateWithLifecycle()
     val gameShooterSound by vm.gameShooterSound.collectAsStateWithLifecycle()
@@ -205,7 +204,6 @@ private fun EncoX3App(
                     AppTab.LIVE -> LiveScreen(
                         snapshot = snapshot,
                         dualConnect = dualConnect,
-                        lhdcEnabled = lhdcEnabled,
                         gameMode = gameMode,
                         lowLatency = lowLatency,
                         gameShooterSound = gameShooterSound,
@@ -214,7 +212,7 @@ private fun EncoX3App(
                         onToggleVocalEnhance = { vm.toggleVocalEnhance() },
                         onSelectSpatialMode = { vm.setSpatialMode(it) },
                         onToggleDualConnect = { vm.toggleDualConnect() },
-                        onToggleLhdc = { vm.toggleLhdc() },
+                        onSetFindEarbuds = { vm.setFindEarbuds(it) },
                         onToggleGameMode = { vm.toggleGameMode() },
                         onToggleLowLatency = { vm.toggleLowLatency() },
                         onSelectGameShooterSound = { vm.setGameShooterSound(it) },
@@ -254,18 +252,18 @@ private fun EncoX3App(
         )
     }
 
-    if (showSettings) {
-        SettingsSheet(
-            snapshot = snapshot,
-            currentTheme = currentTheme,
-            autoTracking = autoTracking,
-            trackOnConnect = trackOnConnect,
-            onToggleAutoTracking = { vm.toggleAutoTracking() },
-            onSelectTrackOnConnect = { vm.setTrackOnConnect(it) },
-            onSelectTheme = { vm.selectTheme(it) },
-            onDismiss = { showSettings = false }
-        )
-    }
+    SettingsDrawer(
+        visible = showSettings,
+        snapshot = snapshot,
+        currentTheme = currentTheme,
+        autoTracking = autoTracking,
+        trackOnConnect = trackOnConnect,
+        onToggleAutoTracking = { vm.toggleAutoTracking() },
+        onSelectTrackOnConnect = { vm.setTrackOnConnect(it) },
+        onSetGestureFunction = { ear, act, fn -> vm.setGestureFunction(ear, act, fn) },
+        onSelectTheme = { vm.selectTheme(it) },
+        onDismiss = { showSettings = false }
+    )
 
     if (showDevices) {
         DevicesSheet(

@@ -74,6 +74,13 @@ data class ConnectedHostDevice(
     val isCurrent: Boolean
 )
 
+data class KeyFunctionItem(
+    val deviceType: Int, // 1 = Left, 2 = Right
+    val button: Int,     // 1 = Stem touch/pinch
+    val buttonAction: Int, // 1 = 单击, 2 = 双击, 3 = 三击, 4 = 长按, 6 = 滑动
+    val function: Int    // 0=无, 1=语音助手, 2=播放/暂停, 4=上一首, 5=下一首, 7=音量调节, 8=降噪切换, 17=游戏模式
+)
+
 sealed class ParsedPacket {
     data class AuthChallenge(val seq: Byte) : ParsedPacket()
     data class Battery(val state: BatteryState) : ParsedPacket()
@@ -81,6 +88,7 @@ sealed class ParsedPacket {
     data class EqMode(val modeType: Int) : ParsedPacket()
     data class ColorId(val colorId: Int) : ParsedPacket()
     data class CodecType(val codecType: Int) : ParsedPacket()
+    data class KeyFunctions(val items: List<KeyFunctionItem>) : ParsedPacket()
     data class MultiConnect(val devices: List<ConnectedHostDevice>) : ParsedPacket()
     data class Unknown(val command: Int, val seq: Byte, val payload: ByteArray) : ParsedPacket()
 }
@@ -103,6 +111,8 @@ object EncoX3Protocol {
     const val CMD_AUTH_REQ = 0x0500           // wire: 00 05 -> resp 00 85
     const val CMD_BATTERY_QUERY = 0x0106      // wire: 06 01 -> resp 06 81 (0x8106)
     const val CMD_BATTERY_RESP = 0x8106
+    const val CMD_KEY_FUNC_QUERY = 0x0108     // wire: 08 01 (264) -> resp 08 81 (0x8108)
+    const val CMD_KEY_FUNC_RESP = 0x8108
     const val CMD_COLOR_QUERY = 0x010B        // wire: 0B 01 (267) -> resp 0B 81 (0x810B) getEarBudsColorID
     const val CMD_COLOR_RESP = 0x810B
     const val CMD_ANC_QUERY = 0x010C          // wire: 0C 01 -> resp 0C 81 (0x810C)
@@ -115,7 +125,9 @@ object EncoX3Protocol {
     const val CMD_CODEC_RESP = 0x8114
     const val CMD_PUSH_EVENT = 0x0204         // wire: 04 02 (Battery / ANC / Dual-device push)
 
-    const val CMD_FEATURE_SWITCH = 0x0403     // wire: 03 04 (1027) -> featureId: 6=低延迟, 21=双连, 39=游戏音效开关, 40=游戏模式主开关
+    const val CMD_FIND_EARBUDS = 0x0400       // wire: 00 04 (1024) -> HeadsetCoreService.P0 {0/1}
+    const val CMD_KEY_FUNC_SET = 0x0401       // wire: 01 04 (1025) -> HeadsetCoreService.Y0 {count, (dev,btn,act,fn)*n}
+    const val CMD_FEATURE_SWITCH = 0x0403     // wire: 03 04 (1027) -> featureId: 4=佩戴检测, 6=低延迟, 21=双连, 39=游戏音效, 40=游戏模式, 48=自适应音量, 62=抗风噪
     const val CMD_ANC_SET = 0x0404            // wire: 04 04 (1028) -> resp 04 84
     const val CMD_EQ_SET = 0x0406             // wire: 06 04 (1030) -> resp 06 84
     const val CMD_CUSTOM_EQ_SET = 0x0418      // wire: 18 04 (1048) -> resp 18 84 (HeadsetCoreService.N0)
@@ -171,6 +183,22 @@ object EncoX3Protocol {
     fun queryMultiConnect(): ByteArray = buildFrame(CMD_MULTI_CONNECT_QUERY)
 
     fun queryCodecType(): ByteArray = buildFrame(CMD_CODEC_QUERY)
+
+    fun queryKeyFunctions(): ByteArray = buildFrame(CMD_KEY_FUNC_QUERY)
+
+    fun setFindEarbuds(ringing: Boolean): ByteArray =
+        buildFrame(CMD_FIND_EARBUDS, byteArrayOf(if (ringing) 0x01 else 0x00))
+
+    fun setKeyFunction(item: KeyFunctionItem): ByteArray = buildFrame(
+        CMD_KEY_FUNC_SET,
+        byteArrayOf(
+            0x01,
+            item.deviceType.toByte(),
+            item.button.toByte(),
+            item.buttonAction.toByte(),
+            item.function.toByte()
+        )
+    )
 
     fun setFeatureSwitch(featureId: Int, enabled: Boolean): ByteArray =
         buildFrame(CMD_FEATURE_SWITCH, byteArrayOf(featureId.toByte(), if (enabled) 0x01 else 0x00))
@@ -248,6 +276,7 @@ object EncoX3Protocol {
         return when (cmd) {
             CMD_AUTH_REQ -> ParsedPacket.AuthChallenge(seq)
             CMD_BATTERY_RESP -> parseBatteryPayload(payload)
+            CMD_KEY_FUNC_RESP -> parseKeyFunctionsResp(payload)
             CMD_COLOR_RESP -> parseColorIdResp(payload)
             CMD_ANC_RESP -> parseAncQueryResp(payload)
             CMD_EQ_RESP -> parseEqQueryResp(payload)
@@ -256,6 +285,27 @@ object EncoX3Protocol {
             CMD_PUSH_EVENT -> parsePushEvent(payload)
             else -> ParsedPacket.Unknown(cmd, seq, payload)
         }
+    }
+
+    private fun parseKeyFunctionsResp(payload: ByteArray): ParsedPacket.KeyFunctions? {
+        // 0x8108 response: [status=00, count, (deviceType, button, buttonAction, function) * count]
+        if (payload.size < 2 || payload[0].toInt() != 0) return null
+        val count = payload[1].toInt() and 0xFF
+        val items = mutableListOf<KeyFunctionItem>()
+        var idx = 2
+        for (i in 0 until count) {
+            if (idx + 4 > payload.size) break
+            items.add(
+                KeyFunctionItem(
+                    deviceType = payload[idx].toInt() and 0xFF,
+                    button = payload[idx + 1].toInt() and 0xFF,
+                    buttonAction = payload[idx + 2].toInt() and 0xFF,
+                    function = payload[idx + 3].toInt() and 0xFF
+                )
+            )
+            idx += 4
+        }
+        return ParsedPacket.KeyFunctions(items)
     }
 
     private fun parseColorIdResp(payload: ByteArray): ParsedPacket.ColorId? {

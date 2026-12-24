@@ -17,6 +17,7 @@ import com.encox3.manager.data.protocol.BatteryState
 import com.encox3.manager.data.protocol.ConnectedHostDevice
 import com.encox3.manager.data.protocol.EarbudColor
 import com.encox3.manager.data.protocol.EncoX3Protocol
+import com.encox3.manager.data.protocol.KeyFunctionItem
 import com.encox3.manager.data.protocol.ParsedPacket
 import com.encox3.manager.data.protocol.SpatialMode
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +68,8 @@ data class DeviceSnapshot(
     val activeEqModeType: Int? = null,
     val colorId: Int? = null,
     val earbudColor: EarbudColor = EarbudColor.BLACK,
+    val findRinging: Boolean = false,
+    val keyFunctions: List<KeyFunctionItem> = emptyList(),
     val multiConnectDevices: List<ConnectedHostDevice> = emptyList(),
     val codecLabel: String = "LHDC 5.0",
     val firmware: String = "v1.2.4",
@@ -288,6 +291,8 @@ class EncoX3Client(private val context: Context) {
                     sendRaw(EncoX3Protocol.queryMultiConnect())
                     delay(40)
                     sendRaw(EncoX3Protocol.queryCodecType())
+                    delay(40)
+                    sendRaw(EncoX3Protocol.queryKeyFunctions())
                 }
             }
             is ParsedPacket.Battery -> _snapshot.update { it.copy(battery = parsed.state) }
@@ -325,6 +330,11 @@ class EncoX3Client(private val context: Context) {
                 val label = if (isLhdc) "LHDC 5.0" else "AAC"
                 appendLog("SYS", "CODEC=${parsed.codecType} ($label)")
                 _snapshot.update { it.copy(codecLabel = label) }
+            }
+            is ParsedPacket.KeyFunctions -> {
+                val summary = parsed.items.joinToString { "(d=${it.deviceType},b=${it.button},a=${it.buttonAction},f=${it.function})" }
+                appendLog("SYS", "KEY_FUNCS: $summary")
+                _snapshot.update { it.copy(keyFunctions = parsed.items) }
             }
             else -> Unit
         }
@@ -411,10 +421,59 @@ class EncoX3Client(private val context: Context) {
         }
     }
 
+    fun sendFindEarbuds(ringing: Boolean) {
+        // Official HeyMelody HeadsetCoreService.P0 (cmd 0x0400 / 1024): {1=响铃, 0=停止}
+        _snapshot.update { it.copy(findRinging = ringing) }
+        sendRaw(EncoX3Protocol.setFindEarbuds(ringing))
+    }
+
+    fun sendKeyFunction(deviceType: Int, buttonAction: Int, function: Int) {
+        // Reuse the exact button ID reported by the earbuds in 0x8108 if present (e.g. slide may use button != 1)
+        val existing = _snapshot.value.keyFunctions.firstOrNull {
+            it.deviceType == deviceType && it.buttonAction == buttonAction
+        }
+        val wireButton = existing?.button ?: 1
+        val updatedItem = KeyFunctionItem(
+            deviceType = deviceType,
+            button = wireButton,
+            buttonAction = buttonAction,
+            function = function
+        )
+        _snapshot.update { cur ->
+            val filtered = cur.keyFunctions.filterNot {
+                it.deviceType == deviceType && it.buttonAction == buttonAction
+            }
+            cur.copy(keyFunctions = filtered + updatedItem)
+        }
+        scope.launch {
+            sendRaw(EncoX3Protocol.setKeyFunction(updatedItem))
+            delay(180)
+            if (isSocketConnected()) {
+                sendRaw(EncoX3Protocol.queryKeyFunctions())
+            }
+        }
+    }
+
+    fun sendWearDetection(enabled: Boolean) {
+        // Official HeyMelody SmartPlayItem: cmd 0x0403 featureId = 4
+        sendRaw(EncoX3Protocol.setFeatureSwitch(4, enabled))
+    }
+
+    fun sendWindNoise(enabled: Boolean) {
+        // Official HeyMelody WindNoiseOptimizationItem: cmd 0x0403 featureId = 62
+        sendRaw(EncoX3Protocol.setFeatureSwitch(62, enabled))
+    }
+
+    fun sendAdaptiveVolume(enabled: Boolean) {
+        // Official HeyMelody AdaptiveVolumeItem: cmd 0x0403 featureId = 48
+        sendRaw(EncoX3Protocol.setFeatureSwitch(48, enabled))
+    }
+
     fun requestRefresh() {
         if (_snapshot.value.connectionState == ConnectionState.CONNECTED) {
             sendRaw(EncoX3Protocol.queryBattery())
             sendRaw(EncoX3Protocol.queryAnc())
+            sendRaw(EncoX3Protocol.queryKeyFunctions())
         } else {
             connectPreferredOrAuto(_snapshot.value.deviceAddress.ifBlank { null })
         }

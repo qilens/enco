@@ -64,6 +64,7 @@ data class ComputedStats(
     val totalMinutes: Long = 0,
     val avgDailyMinutes: Long = 0,
     val peakDayMinutes: Long = 0,
+    val vsYesterdayText: String = "--",
     val avgVolumePercent: Int = 0,
     val highVolumePercent: Int = 0,
     val dailySeries: List<Float> = emptyList(),
@@ -73,6 +74,7 @@ data class ComputedStats(
     val lastUsedDate: String = "",
     val sessionCount: Int = 0,
     val recentSessions: List<MergedSession> = emptyList(),
+    val topSessions: List<MergedSession> = emptyList(),
     val volumeBuckets: List<VolumeBucket> = emptyList()
 )
 
@@ -133,6 +135,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _gameShooterSound = MutableStateFlow(prefs.gameShooterSound)
     val gameShooterSound: StateFlow<Boolean> = _gameShooterSound.asStateFlow()
+
+    private val _wearDetection = MutableStateFlow(prefs.wearDetection)
+    val wearDetection: StateFlow<Boolean> = _wearDetection.asStateFlow()
+
+    private val _windNoise = MutableStateFlow(prefs.windNoise)
+    val windNoise: StateFlow<Boolean> = _windNoise.asStateFlow()
+
+    private val _adaptiveVolume = MutableStateFlow(prefs.adaptiveVolume)
+    val adaptiveVolume: StateFlow<Boolean> = _adaptiveVolume.asStateFlow()
 
     private val _autoTracking = MutableStateFlow(prefs.autoTracking)
     val autoTracking: StateFlow<Boolean> = _autoTracking.asStateFlow()
@@ -379,6 +390,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         client.sendGameSound(enabled)
     }
 
+    fun setFindEarbuds(ringing: Boolean) {
+        client.sendFindEarbuds(ringing)
+    }
+
+    fun setGestureFunction(deviceType: Int, buttonAction: Int, function: Int) {
+        client.sendKeyFunction(deviceType, buttonAction, function)
+    }
+
+    fun toggleWearDetection() {
+        val next = !_wearDetection.value
+        _wearDetection.value = next
+        prefs.wearDetection = next
+        client.sendWearDetection(next)
+    }
+
+    fun toggleWindNoise() {
+        val next = !_windNoise.value
+        _windNoise.value = next
+        prefs.windNoise = next
+        client.sendWindNoise(next)
+    }
+
+    fun toggleAdaptiveVolume() {
+        val next = !_adaptiveVolume.value
+        _adaptiveVolume.value = next
+        prefs.adaptiveVolume = next
+        client.sendAdaptiveVolume(next)
+    }
+
     fun toggleAutoTracking() {
         val next = !_autoTracking.value
         _autoTracking.value = next
@@ -585,8 +625,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val totalMin = merged.sumOf { it.durationMinutes }
         val activeDays = byDayKey.size.coerceAtLeast(1)
-        val peakRaw = byDayKey.values.maxOrNull() ?: 0L
-        val peakMin = if (peakRaw >= 15_000L) ((peakRaw + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
+        val peakMin = if (range == StatsRange.TODAY) {
+            merged.maxOfOrNull { it.durationMinutes } ?: 0L
+        } else {
+            val peakRaw = byDayKey.values.maxOrNull() ?: 0L
+            if (peakRaw >= 15_000L) ((peakRaw + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
+        }
+        val topSessions = merged
+            .sortedWith(compareByDescending<MergedSession> { it.durationMinutes }.thenByDescending { it.startTime })
+            .take(3)
+
+        val vsYesterdayText = if (range == StatsRange.TODAY) {
+            val yStart = cutoff - 86_400_000L
+            val yEnd = cutoff
+            val ySessions = scoped.filter { s ->
+                val sEnd = s.endTime ?: now
+                sEnd > yStart && s.startTime < yEnd
+            }.sortedBy { it.startTime }
+            var yHighWater = yStart
+            var yMs = 0L
+            ySessions.forEach { s ->
+                val rawStart = s.startTime.coerceAtLeast(yStart)
+                val end = (s.endTime ?: now).coerceAtMost(yEnd).coerceAtLeast(rawStart)
+                val effStart = rawStart.coerceAtLeast(yHighWater)
+                val dur = (end - effStart).coerceAtLeast(0L)
+                if (end > yHighWater) yHighWater = end
+                yMs += dur
+            }
+            val yMin = if (yMs >= 15_000L) ((yMs + 30_000L) / 60_000L).coerceAtLeast(1L) else 0L
+            when {
+                yMin > 0L -> {
+                    val pct = (((totalMin - yMin) * 100f) / yMin).roundToInt()
+                    if (pct >= 0) "+${pct}%" else "${pct}%"
+                }
+                totalMin > 0L -> if (totalMin >= 60L) "+${totalMin / 60}h${totalMin % 60}m" else "+${totalMin}m"
+                else -> "0%"
+            }
+        } else {
+            "--"
+        }
+
         val avgVol = if (totalMs > 0) (weightedVol.toFloat() / totalMs).roundToInt() else 0
         val highVolPct = if (totalMs > 0) ((highVolMs * 100f) / totalMs).roundToInt() else 0
 
@@ -594,6 +672,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalMinutes = totalMin,
             avgDailyMinutes = totalMin / activeDays,
             peakDayMinutes = peakMin,
+            vsYesterdayText = vsYesterdayText,
             avgVolumePercent = avgVol,
             highVolumePercent = highVolPct,
             dailySeries = buckets.values.map { (it / 60_000f) },
@@ -602,7 +681,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sinceDate = dateFmt.format(Date(earliestAll)),
             lastUsedDate = dateFmt.format(Date(latestAll)),
             sessionCount = mergedDesc.size,
-            recentSessions = mergedDesc.take(20),
+            recentSessions = if (range == StatsRange.TODAY) mergedDesc else mergedDesc.take(30),
+            topSessions = topSessions,
             volumeBuckets = volumeBuckets
         )
     }

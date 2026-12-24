@@ -71,6 +71,18 @@ class PreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_GAME_SHOOTER_SOUND, false)
         set(value) = prefs.edit().putBoolean(KEY_GAME_SHOOTER_SOUND, value).apply()
 
+    var wearDetection: Boolean
+        get() = prefs.getBoolean(KEY_WEAR_DETECTION, true)
+        set(value) = prefs.edit().putBoolean(KEY_WEAR_DETECTION, value).apply()
+
+    var windNoise: Boolean
+        get() = prefs.getBoolean(KEY_WIND_NOISE, false)
+        set(value) = prefs.edit().putBoolean(KEY_WIND_NOISE, value).apply()
+
+    var adaptiveVolume: Boolean
+        get() = prefs.getBoolean(KEY_ADAPTIVE_VOLUME, false)
+        set(value) = prefs.edit().putBoolean(KEY_ADAPTIVE_VOLUME, value).apply()
+
     var customSlots: List<CustomEqSlot>
         get() {
             val raw = prefs.getString(KEY_CUSTOM_SLOTS, null)
@@ -107,6 +119,9 @@ class PreferencesStore(context: Context) {
         private const val KEY_LOW_LATENCY = "low_latency"
         private const val KEY_GAME_MODE = "game_mode_main"
         private const val KEY_GAME_SHOOTER_SOUND = "game_shooter_sound"
+        private const val KEY_WEAR_DETECTION = "wear_detection"
+        private const val KEY_WIND_NOISE = "wind_noise"
+        private const val KEY_ADAPTIVE_VOLUME = "adaptive_volume"
         private const val KEY_CUSTOM_SLOTS = "custom_eq_slots"
     }
 }
