@@ -7,9 +7,11 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import com.encox3.manager.data.protocol.AncLevel
 import com.encox3.manager.data.protocol.AncMode
@@ -37,6 +39,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@Immutable
 data class PairedHeadphone(
     val name: String,
     val address: String
@@ -49,12 +52,14 @@ enum class ConnectionState {
     CONNECTED
 }
 
+@Immutable
 data class PacketLogEntry(
     val time: String,
     val dir: String, // "TX", "RX", "SYS"
     val data: String
 )
 
+@Immutable
 data class DeviceSnapshot(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val deviceName: String = "OPPO Enco X3",
@@ -73,8 +78,7 @@ data class DeviceSnapshot(
     val multiConnectDevices: List<ConnectedHostDevice> = emptyList(),
     val codecLabel: String = "LHDC 5.0",
     val firmware: String = "v1.2.4",
-    val pairedDevices: List<PairedHeadphone> = emptyList(),
-    val logs: List<PacketLogEntry> = emptyList()
+    val pairedDevices: List<PairedHeadphone> = emptyList()
 )
 
 class EncoX3Client(private val context: Context) {
@@ -89,6 +93,7 @@ class EncoX3Client(private val context: Context) {
     private var socket: BluetoothSocket? = null
     private var readerJob: Job? = null
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun hasBluetoothPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -135,29 +140,31 @@ class EncoX3Client(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun connectPreferredOrAuto(preferredAddress: String? = null) {
-        if (!hasBluetoothPermission()) {
-            appendLog("SYS", "NO BT_CONNECT PERMISSION")
-            return
-        }
-        val bt = adapter
-        if (bt == null || !bt.isEnabled) {
-            appendLog("SYS", "BLUETOOTH OFF")
-            return
-        }
-        val devices = refreshPairedDevices()
-        val target = devices.firstOrNull { it.address == preferredAddress }
-            ?: devices.firstOrNull { it.name.contains("Enco X3", ignoreCase = true) }
-            ?: devices.firstOrNull { it.name.contains("Enco", ignoreCase = true) }
-            ?: devices.firstOrNull { it.name.contains("OPPO", ignoreCase = true) }
+        scope.launch {
+            if (!hasBluetoothPermission()) {
+                appendLog("SYS", "NO BT_CONNECT PERMISSION")
+                return@launch
+            }
+            val bt = adapter
+            if (bt == null || !bt.isEnabled) {
+                appendLog("SYS", "BLUETOOTH OFF")
+                return@launch
+            }
+            val devices = refreshPairedDevices()
+            val target = devices.firstOrNull { it.address == preferredAddress }
+                ?: devices.firstOrNull { it.name.contains("Enco X3", ignoreCase = true) }
+                ?: devices.firstOrNull { it.name.contains("Enco", ignoreCase = true) }
+                ?: devices.firstOrNull { it.name.contains("OPPO", ignoreCase = true) }
 
-        if (target == null) {
-            _snapshot.update { it.copy(connectionState = ConnectionState.DISCONNECTED, battery = BatteryState()) }
-            appendLog("SYS", "NO PAIRED ENCO DEVICE")
-            return
-        }
+            if (target == null) {
+                _snapshot.update { it.copy(connectionState = ConnectionState.DISCONNECTED, battery = BatteryState()) }
+                appendLog("SYS", "NO PAIRED ENCO DEVICE")
+                return@launch
+            }
 
-        val btDevice: BluetoothDevice = runCatching { bt.getRemoteDevice(target.address) }.getOrNull() ?: return
-        connect(btDevice, target.name)
+            val btDevice: BluetoothDevice = runCatching { bt.getRemoteDevice(target.address) }.getOrNull() ?: return@launch
+            connect(btDevice, target.name)
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -505,25 +512,22 @@ class EncoX3Client(private val context: Context) {
         }
     }
 
-    fun clearLogs() {
-        _snapshot.update { it.copy(logs = emptyList()) }
-    }
+    fun clearLogs() = Unit
 
     private fun appendLog(dir: String, data: String) {
-        val line = "${timeFmt.format(Date())} $dir $data"
-        Log.e("EncoX3Proto", line)
-        runCatching {
-            val logFile = File(context.filesDir, "proto.log")
-            if (logFile.exists() && logFile.length() >= MAX_PROTO_LOG_BYTES) {
-                val backup = File(context.filesDir, "proto.log.1")
-                if (backup.exists()) backup.delete()
-                logFile.renameTo(backup)
+        if (!isDebuggable) return
+        scope.launch {
+            val line = "${timeFmt.format(Date())} $dir $data"
+            Log.e("EncoX3Proto", line)
+            runCatching {
+                val logFile = File(context.filesDir, "proto.log")
+                if (logFile.exists() && logFile.length() >= MAX_PROTO_LOG_BYTES) {
+                    val backup = File(context.filesDir, "proto.log.1")
+                    if (backup.exists()) backup.delete()
+                    logFile.renameTo(backup)
+                }
+                logFile.appendText("$line\n")
             }
-            logFile.appendText("$line\n")
-        }
-        val entry = PacketLogEntry(time = timeFmt.format(Date()), dir = dir, data = data)
-        _snapshot.update { state ->
-            state.copy(logs = (listOf(entry) + state.logs).take(60))
         }
     }
 

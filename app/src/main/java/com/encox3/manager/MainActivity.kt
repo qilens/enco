@@ -118,7 +118,6 @@ private fun EncoX3App(
     val tabs = AppTab.entries
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
-    val currentTab = tabs[pagerState.currentPage]
     var showSettings by remember { mutableStateOf(false) }
     var showDevices by remember { mutableStateOf(false) }
 
@@ -238,8 +237,8 @@ private fun EncoX3App(
         }
 
         FloatingBottomBar(
-            currentTab = currentTab,
-            pagePosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+            currentPageProvider = { pagerState.currentPage },
+            pagePositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             onSelect = { tab ->
                 val target = tabs.indexOf(tab)
                 if (target != pagerState.currentPage) {

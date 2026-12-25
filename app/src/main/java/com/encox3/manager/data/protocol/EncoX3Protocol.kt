@@ -1,5 +1,6 @@
 package com.encox3.manager.data.protocol
 
+import androidx.compose.runtime.Immutable
 import java.util.UUID
 
 enum class AncMode(val bitmask: Int, val label: String, val badge: String) {
@@ -58,6 +59,7 @@ enum class SpatialMode(val label: String, val wireValue: Byte) {
     HEAD_TRACKING("头部跟踪", 0x02)
 }
 
+@Immutable
 data class BatteryState(
     val left: Int? = null,
     val right: Int? = null,
@@ -67,6 +69,7 @@ data class BatteryState(
     val caseCharging: Boolean = false
 )
 
+@Immutable
 data class ConnectedHostDevice(
     val mac: String,
     val name: String,
@@ -74,6 +77,7 @@ data class ConnectedHostDevice(
     val isCurrent: Boolean
 )
 
+@Immutable
 data class KeyFunctionItem(
     val deviceType: Int, // 1 = Left, 2 = Right
     val button: Int,     // 1 = Stem touch/pinch

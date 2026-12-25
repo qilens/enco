@@ -1,7 +1,9 @@
 package com.encox3.manager.ui.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
+@Immutable
 data class SoundPreset(
     val id: String,
     val code: String,

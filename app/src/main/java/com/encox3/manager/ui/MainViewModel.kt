@@ -1,6 +1,7 @@
 package com.encox3.manager.ui
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
@@ -46,6 +48,7 @@ enum class StatsRange(val label: String, val days: Int?) {
     ALL("All", null)
 }
 
+@Immutable
 data class VolumeBucket(
     val label: String,
     val sharePercent: Int,
@@ -53,6 +56,7 @@ data class VolumeBucket(
     val isHigh: Boolean = false
 )
 
+@Immutable
 data class MergedSession(
     val deviceName: String,
     val startTime: Long,
@@ -60,6 +64,7 @@ data class MergedSession(
     val durationMinutes: Long
 )
 
+@Immutable
 data class ComputedStats(
     val totalMinutes: Long = 0,
     val avgDailyMinutes: Long = 0,
@@ -169,7 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         clockTicker
     ) { sessions, range, scopeIdx, now ->
         computeStats(sessions, range, scopeIdx == 0, now)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ComputedStats())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ComputedStats())
 
     private val dateFmt = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
     private var permissionsGranted = false

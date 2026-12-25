@@ -2,7 +2,7 @@ package com.encox3.manager.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,11 +37,13 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -120,33 +123,35 @@ fun MyDevicesCircleButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(19.dp)) {
-            val sx = size.width / 24f
-            val sy = size.height / 24f
-            val stroke = Stroke(width = 2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val color = palette.ink
-
-            // 3 staggered list bars on left
-            drawLine(color, Offset(2.8f * sx, 5.5f * sy), Offset(8.2f * sx, 5.5f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
-            drawLine(color, Offset(2.8f * sx, 12f * sy), Offset(6.8f * sx, 12f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
-            drawLine(color, Offset(2.8f * sx, 18.5f * sy), Offset(11.2f * sx, 18.5f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
-
-            // Earbud silhouette on right
-            val bud = Path().apply {
-                moveTo(19.8f * sx, 20.5f * sy)
-                lineTo(17.4f * sx, 20.5f * sy)
-                quadraticTo(16f * sx, 20.5f * sy, 16f * sx, 19.1f * sy)
-                lineTo(16f * sx, 14.1f * sy)
-                cubicTo(12.7f * sx, 13.9f * sy, 10.3f * sx, 11.9f * sy, 10.3f * sx, 9.1f * sy)
-                cubicTo(10.3f * sx, 5.9f * sy, 13.0f * sx, 3.5f * sy, 16.4f * sx, 3.5f * sy)
-                cubicTo(19.5f * sx, 3.5f * sy, 21.2f * sx, 5.7f * sy, 21.2f * sx, 8.9f * sy)
-                lineTo(21.2f * sx, 19.1f * sy)
-                quadraticTo(21.2f * sx, 20.5f * sy, 19.8f * sx, 20.5f * sy)
-                close()
-            }
-            drawPath(bud, color = color, style = stroke)
-            drawCircle(color = color, radius = 1.2f * sx, center = Offset(14.4f * sx, 9.1f * sy))
-        }
+        Box(
+            modifier = Modifier
+                .size(19.dp)
+                .drawWithCache {
+                    val sx = size.width / 24f
+                    val sy = size.height / 24f
+                    val stroke = Stroke(width = 2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val color = palette.ink
+                    val bud = Path().apply {
+                        moveTo(19.8f * sx, 20.5f * sy)
+                        lineTo(17.4f * sx, 20.5f * sy)
+                        quadraticTo(16f * sx, 20.5f * sy, 16f * sx, 19.1f * sy)
+                        lineTo(16f * sx, 14.1f * sy)
+                        cubicTo(12.7f * sx, 13.9f * sy, 10.3f * sx, 11.9f * sy, 10.3f * sx, 9.1f * sy)
+                        cubicTo(10.3f * sx, 5.9f * sy, 13.0f * sx, 3.5f * sy, 16.4f * sx, 3.5f * sy)
+                        cubicTo(19.5f * sx, 3.5f * sy, 21.2f * sx, 5.7f * sy, 21.2f * sx, 8.9f * sy)
+                        lineTo(21.2f * sx, 19.1f * sy)
+                        quadraticTo(21.2f * sx, 20.5f * sy, 19.8f * sx, 20.5f * sy)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawLine(color, Offset(2.8f * sx, 5.5f * sy), Offset(8.2f * sx, 5.5f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
+                        drawLine(color, Offset(2.8f * sx, 12f * sy), Offset(6.8f * sx, 12f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
+                        drawLine(color, Offset(2.8f * sx, 18.5f * sy), Offset(11.2f * sx, 18.5f * sy), strokeWidth = 2f * sx, cap = StrokeCap.Round)
+                        drawPath(bud, color = color, style = stroke)
+                        drawCircle(color = color, radius = 1.2f * sx, center = Offset(14.4f * sx, 9.1f * sy))
+                    }
+                }
+        )
     }
 }
 
@@ -170,8 +175,8 @@ fun SegmentedPill(
             .padding(3.dp)
     ) {
         val segWidth = maxWidth / options.size
-        val indicatorOffset by animateDpAsState(
-            targetValue = segWidth * clampedIdx,
+        val indicatorIndex = animateFloatAsState(
+            targetValue = clampedIdx.toFloat(),
             animationSpec = spring(
                 dampingRatio = 0.84f,
                 stiffness = Spring.StiffnessMediumLow
@@ -181,7 +186,9 @@ fun SegmentedPill(
 
         Box(
             modifier = Modifier
-                .offset(x = indicatorOffset)
+                .graphicsLayer {
+                    translationX = size.width * indicatorIndex.value
+                }
                 .width(segWidth)
                 .fillMaxHeight()
                 .shadow(
@@ -295,13 +302,16 @@ fun FilterChipRow(
 
 @Composable
 fun FloatingBottomBar(
-    currentTab: AppTab,
-    pagePosition: Float,
+    currentPageProvider: () -> Int,
+    pagePositionProvider: () -> Float,
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAppPalette.current
     val tabs = AppTab.entries
+    val currentTab by remember(currentPageProvider) {
+        derivedStateOf { tabs[currentPageProvider().coerceIn(0, tabs.lastIndex)] }
+    }
 
     Box(
         modifier = modifier
@@ -325,12 +335,14 @@ fun FloatingBottomBar(
                 .padding(5.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
-            val clampedPos = pagePosition.coerceIn(0f, (tabs.size - 1).toFloat())
 
-            // Smooth gliding active capsule synced 1:1 with HorizontalPager
+            // GPU-only graphicsLayer translation: ZERO recompositions & ZERO re-layouts during 120Hz pager swipe
             Box(
                 modifier = Modifier
-                    .offset(x = tabWidth * clampedPos)
+                    .graphicsLayer {
+                        val pos = pagePositionProvider().coerceIn(0f, (tabs.size - 1).toFloat())
+                        translationX = size.width * pos
+                    }
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
